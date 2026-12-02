@@ -4,6 +4,24 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-02
+
+### Added
+- **`client_ts/prepare-query.ts`**: クエリ受付の統合層
+  - Python 版 `query_handler.py` と同じ順序で サニタイズ → 検証 → 正規化 → 構造化ログ を実行
+  - `outcome` を `"ok" | "unsafe" | "invalid"` の 3 値で返す
+  - `outcomeToStatusCode()` / `describeRejection()` を同梱
+  - クエリ本文はログに出さず、文字数と検出理由のみ記録する
+- `client_ts/prepare-query.test.ts`: Jest テスト 48 件（TypeScript 計 267 → **315 件**）
+
+### Fixed
+- `client_ts/logger.ts` がどこからも import されていなかった状態を解消（結線）
+
+### Changed
+- README: `client_ts/` のファイル構成・テスト件数を実測へ合わせる
+  （`logger.ts` / `sanitize.ts` が構成図に載っていなかった・件数が 49 件のまま）
+- README: TypeScript 側のクエリ受付の流れと、本文を記録しない方針を明記
+
 ## [1.8.0] - 2026-07-10
 
 ### Added

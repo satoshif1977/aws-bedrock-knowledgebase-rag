@@ -85,7 +85,10 @@ Claude 3.5 Haiku（回答生成）
 |---|---|---|---|
 | Python | `lambda/query_handler.py` | Lambda 本体（デプロイ済み） | `lambda/test_query_handler.py` |
 | Go | `lambda_go/query_handler/main.go` | Go 並置版 Lambda | `main_test.go`（20件） |
-| TypeScript | `client_ts/rag-client.ts` | クライアントユーティリティ | `rag-client.test.ts`（49件） |
+| TypeScript | `client_ts/prepare-query.ts` | クエリ受付の統合層（サニタイズ→検証→構造化ログ） | `prepare-query.test.ts`（48件） |
+| TypeScript | `client_ts/rag-client.ts` | 検証・正規化・レスポンス加工 | `rag-client.test.ts`（77件）・`rag-client.detail.test.ts`（21件） |
+| TypeScript | `client_ts/sanitize.ts` | 入力の無害化・プロンプトインジェクション検出 | `sanitize.test.ts`（31件） |
+| TypeScript | `client_ts/logger.ts` | 構造化ログ（機密情報マスキング付き） | `logger.test.ts`（138件） |
 
 ### Python / Go / TypeScript 比較
 
@@ -95,6 +98,25 @@ Claude 3.5 Haiku（回答生成）
 | 型安全性 | 型ヒントで対応 | 構造体で厳密 | 型定義ファイルで厳密 |
 | テスト | pytest | go test | Jest + ts-jest |
 | バリデーション | 関数で実装 | 関数で実装 | ValidationResult 型で統一 |
+| クエリ受付の入口 | `lambda_handler()` | `Handler()` | `prepareQuery()` |
+
+### TypeScript 側のクエリ受付の流れ
+
+Python 版 `query_handler.py` が 1 関数で行っている処理を、`prepareQuery()` が同じ順序でたどります。
+
+```
+prepareQuery(req)
+  ① sanitize.ts   sanitizeAndCheck()  … 制御文字の除去・インジェクション検出
+  ② rag-client.ts validateRequest()   … query / numResults / mode / filter の検証
+  ③ rag-client.ts normalizeRequest()  … 既定値の補完（numResults=5・mode=rag）
+  ④ logger.ts     info / warn         … 構造化ログ（★クエリ本文は出さない）
+  → outcome: "ok" | "unsafe" | "invalid"
+```
+
+`outcome` は `outcomeToStatusCode()` で HTTP ステータス（200 / 403 / 400）へ写せます。
+
+**クエリ本文はログに出しません。** 記録するのは文字数と検出理由だけです。
+ユーザー入力をそのまま CloudWatch Logs へ流すと、後から消せないためです。
 
 ## ディレクトリ構成
 
@@ -112,10 +134,17 @@ aws-bedrock-knowledgebase-rag/
 │       ├── main.go          # Go 並置版 Lambda
 │       ├── main_test.go     # Go ユニットテスト（20件）
 │       └── go.mod
-├── client_ts/
+├── client_ts/                    # Jest テスト計 315 件
 │   ├── types.ts             # TypeScript 型定義
-│   ├── rag-client.ts        # クライアントユーティリティ
-│   ├── rag-client.test.ts   # Jest テスト（49件）
+│   ├── prepare-query.ts     # クエリ受付の統合層（下の 3 つを束ねる）
+│   ├── rag-client.ts        # 検証・正規化・レスポンス加工
+│   ├── sanitize.ts          # 入力の無害化・インジェクション検出
+│   ├── logger.ts            # 構造化ログ（機密情報マスキング付き）
+│   ├── prepare-query.test.ts
+│   ├── rag-client.test.ts
+│   ├── rag-client.detail.test.ts
+│   ├── sanitize.test.ts
+│   ├── logger.test.ts
 │   ├── package.json
 │   └── tsconfig.json
 ├── environments/
